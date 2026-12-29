@@ -7,6 +7,7 @@
 // paks, one path a line: osk-mesh --list converts them.
 //
 // Opens the install READ-ONLY.
+#include "plugin_list.h"
 #include "records_convert.h"
 #include "ui_records.h"
 #include "oskview/pak_view.h"
@@ -40,6 +41,7 @@ int main(int argc, char **argv) {
     esm::LoadOrder lo;
     esm::StringTables st;
     std::string err;
+    plugins = osk::esm::resolve_plugins_or_die(data, plugins);
     for (size_t p = 0; p < plugins.size();) {
         size_t c = std::min(plugins.find(',', p), plugins.size());
         std::string name = plugins.substr(p, c - p);

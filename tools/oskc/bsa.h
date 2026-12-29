@@ -30,6 +30,8 @@ public:
     ~BsaArchive();
     // Parses header + directory. Returns false and sets error() on failure.
     bool open(const std::string &path);
+    // A mod's loose files: everything under <data_dir>/meshes and <data_dir>/textures (any case), as one archive.
+    bool open_loose(const std::string &data_dir);
     // Parses an in-memory archive (tests).
     bool open_memory(std::vector<u8> bytes, const std::string &name = "<memory>");
 
@@ -53,6 +55,7 @@ private:
     u64 file_size_ = 0;
     u32 version_ = 0, flags_ = 0;
     std::vector<BsaFile> files_;
+    std::vector<std::string> disk_;  // open_loose: the file on disk of files_[i] (BsaFile::offset = i)
     std::unordered_map<u64, u32> index_;
 };
 
@@ -61,13 +64,20 @@ private:
 // translated voices in "Skyrim - Voices.bsa" itself; the other names come from installs with several languages.
 std::vector<std::string> language_archives(const std::string &data_dir, const std::string &name, const std::string &lang);
 
+// True when OSKC_PLUGINS lists a plugin besides Skyrim.esm and Update.esm. Only then do mod archives and loose files
+// count, so a conversion without mods reads exactly what it did before.
+bool mods_listed(const std::string &data_dir);
+// The meshes and textures lying loose in the Data folder, normalised; empty without mods.
+std::vector<std::string> mod_loose_files(const std::string &data_dir);
+
 // Ordered set of archives; later archives override earlier ones (Update.bsa over Skyrim - *.bsa).
 class BsaSet {
 public:
     bool add(const std::string &path, std::string *err = nullptr);
     void add_archive(std::unique_ptr<BsaArchive> a);
     // Opens Skyrim - <names>.bsa then Update.bsa (if present) from a Data directory. With a language, that language's
-    // archives of the same names override them (and may stand in for a missing one).
+    // archives of the same names override them (and may stand in for a missing one). With mods listed (OSKC_PLUGINS),
+    // each mod's <plugin>.bsa follows in load order, then the loose files, which win over every archive.
     bool open_data_dir(const std::string &data_dir, const std::vector<std::string> &names, std::string *err,
                        const std::vector<std::string> &optional_names = {}, const std::string &lang = {});
     const BsaFile *find(const std::string &path, const BsaArchive **owner = nullptr) const;

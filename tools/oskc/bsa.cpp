@@ -1,5 +1,6 @@
 #include "bsa.h"
 
+#include "plugin_list.h"
 #include "util.h"
 
 #include <osk/hash.h>
@@ -11,6 +12,7 @@
 #include <zlib.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <set>
@@ -34,6 +36,51 @@ bool BsaArchive::open(const std::string &path) {
     if (::fstat(fd_, &st) != 0) { err_ = "stat failed"; return false; }
     file_size_ = (u64)st.st_size;
     return parse();
+}
+
+static void walk(const std::string &dir, const std::string &rel, std::vector<std::pair<std::string, std::string>> &out) {
+    for (const std::string &n : list_dir(dir)) {
+        const std::string p = dir + "/" + n, r = rel + "/" + n;
+        struct stat st;
+        if (::stat(p.c_str(), &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) walk(p, r, out);
+        else if (S_ISREG(st.st_mode)) out.emplace_back(norm_path(r), p);
+    }
+}
+
+bool BsaArchive::open_loose(const std::string &data_dir) {
+    path_ = data_dir + " (loose files)";
+    std::vector<std::pair<std::string, std::string>> found;
+    for (const std::string &n : list_dir(data_dir))
+        if (to_lower(n) == "meshes" || to_lower(n) == "textures") walk(data_dir + "/" + n, n, found);
+    for (auto &f : found) {
+        BsaFile bf;
+        bf.path = f.first;
+        bf.offset = disk_.size();
+        index_[osk_path_key(bf.path.c_str())] = (u32)files_.size();
+        files_.push_back(bf);
+        disk_.push_back(f.second);
+    }
+    return true;
+}
+
+bool mods_listed(const std::string &data_dir) {
+    const char *env = std::getenv("OSKC_PLUGINS");
+    if (!env || !*env) return false;
+    for (const std::string &p : osk::esm::default_plugins(data_dir)) {
+        const std::string l = to_lower(p);
+        if (l != "skyrim.esm" && l != "update.esm") return true;
+    }
+    return false;
+}
+
+std::vector<std::string> mod_loose_files(const std::string &data_dir) {
+    std::vector<std::string> out;
+    if (!mods_listed(data_dir)) return out;
+    BsaArchive a;
+    a.open_loose(data_dir);
+    for (const BsaFile &f : a.files()) out.push_back(f.path);
+    return out;
 }
 
 bool BsaArchive::open_memory(std::vector<u8> bytes, const std::string &name) {
@@ -149,6 +196,7 @@ bool BsaArchive::extract(const BsaFile &f, std::vector<u8> &out, std::string *er
         if (err) *err = path_ + ":" + f.path + ": " + m;
         return false;
     };
+    if (!disk_.empty()) return read_file(disk_[(size_t)f.offset], out) || fail("read failed");
     std::vector<u8> raw(f.size);
     if (!read_at(f.offset, raw.data(), raw.size())) return fail("read failed");
     size_t p = 0;
@@ -247,6 +295,18 @@ bool BsaSet::open_data_dir(const std::string &data_dir, const std::vector<std::s
         if (!add(p, err)) return false;
     std::string up = data_dir + "/Update.bsa";
     if (file_exists(up) && !add(up, err)) return false;
+    if (!mods_listed(data_dir)) return true;
+    std::map<std::string, std::string> here;  // lower name -> as written
+    for (const std::string &n : list_dir(data_dir)) here[to_lower(n)] = n;
+    for (const std::string &p : osk::esm::default_plugins(data_dir)) {
+        const std::string l = to_lower(p);
+        if (l == "skyrim.esm" || l == "update.esm" || l.size() < 4) continue;
+        if (auto it = here.find(l.substr(0, l.size() - 4) + ".bsa"); it != here.end())
+            if (!add(data_dir + "/" + it->second, err)) return false;
+    }
+    auto loose = std::make_unique<BsaArchive>();
+    loose->open_loose(data_dir);
+    arcs_.push_back(std::move(loose));
     return true;
 }
 

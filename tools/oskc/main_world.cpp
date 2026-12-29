@@ -651,6 +651,7 @@ int main(int argc, char **argv) {
                     std::printf("listed %s: %zu files\n", n.c_str(), opt.archive_files.size() - before);
             }
         }
+        for (const std::string &f : oska::mod_loose_files(data_dir)) opt.archive_files.push_back(f);
     }
 
     // [B6] archive reader for tree LOD (.btt/.lst)

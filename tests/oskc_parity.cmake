@@ -4,3 +4,8 @@ if(TARGET oskc_lib)
   osk_add_test(oskc_parity_test ${CMAKE_CURRENT_SOURCE_DIR}/oskc_parity_test.cpp LIBS oskc_lib)
   target_include_directories(oskc_parity_test PRIVATE ${OSK_ROOT}/tools/oskc)
 endif()
+
+if(TARGET oskc_lib)
+  osk_add_test(oskc_modfiles_test ${CMAKE_CURRENT_SOURCE_DIR}/oskc_modfiles_test.cpp LIBS oskc_lib)
+  target_include_directories(oskc_modfiles_test PRIVATE ${OSK_ROOT}/tools/oskc)
+endif()

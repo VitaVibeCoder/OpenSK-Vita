@@ -9,6 +9,8 @@ interiors, people, animations, sound, menus and the optional extras the game mou
   --bin DIR          the converters (default: bin/ of a release, else build/host/tools/oskc of a checkout)
   --lang LANGUAGE    text and voice language: English, German, French, Italian, Spanish, Polish, Czech, Russian, Chinese (Japanese: untested)
                      (detected from Data/Strings; English when it is there too)
+  --plugins LIST     mods to convert too: plugin names after the official ones ("auto,Bijin AIO.esp"), or @plugins.txt.
+                     Reads their .bsa and the loose meshes and textures in Data (LE mods only, not Special Edition)
   --no-extra-voices  leave out voices_quests.osk and voices_generic.osk (about 2.3 GB: every voice line but those of the first main quests,
                      Riverwood and Whiterun's quests; people elsewhere are then silent)
   --threads N        converter threads (default: all cores)
@@ -1205,10 +1207,10 @@ def parse_args(argv):
     a = {"data": None, "out": os.environ.get("OSK_INSTALL_OUT") or os.path.join(os.path.expanduser("~"),
                                                                                  "OpenSK-Vita-install"),
          "bin": os.environ.get("OSK_BIN", ""), "extra_voices": True, "threads": "", "lang": "", "redo": "", "only": "",
-         "skip": "", "list": False}
+         "skip": "", "list": False, "plugins": os.environ.get("OSKC_PLUGINS", "")}
     i = 0
     takes = {"--data": "data", "--out": "out", "--bin": "bin", "--lang": "lang", "--threads": "threads",
-             "--redo": "redo", "--only": "only", "--skip": "skip"}
+             "--redo": "redo", "--only": "only", "--skip": "skip", "--plugins": "plugins"}
     while i < len(argv):
         x = argv[i]
         if x in takes:
@@ -1348,6 +1350,30 @@ def main(argv):
     with open(os.path.join(stages_dir, "language.tmp"), "w", newline="\n") as f:
         f.write(lang_mark + "\n")
     replace(os.path.join(stages_dir, "language.tmp"), os.path.join(stages_dir, "language"))
+    # A changed mod list makes every stage stale, as a changed language does
+    mods_mark = os.path.join(stages_dir, "plugins")
+    try:
+        with open(mods_mark, encoding="utf-8") as f:
+            previous_plugins = f.read().strip()
+    except OSError:
+        previous_plugins = ""
+    if a["plugins"]:
+        os.environ["OSKC_PLUGINS"] = a["plugins"]
+    else:
+        os.environ.pop("OSKC_PLUGINS", None)
+    if previous_plugins != a["plugins"]:
+        say("convert_all: plugin list changed; completed stages will be rebuilt")
+        for s in STAGES:
+            try:
+                os.remove(os.path.join(stages_dir, s + ".done"))
+            except OSError:
+                pass
+        try:
+            os.remove(os.path.join(out, "opensk_manifest.txt"))
+        except OSError:
+            pass
+    with open(mods_mark, "w", encoding="utf-8", newline="\n") as f:
+        f.write(a["plugins"] + "\n")
     t0 = time.time()
 
     conv = Converter({"data": tool_path(data), "out": tool_path(out), "bin": tool_path(bin_dir),
