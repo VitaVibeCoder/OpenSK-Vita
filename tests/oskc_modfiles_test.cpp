@@ -9,10 +9,6 @@
 
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
-#ifdef _WIN32
-static int setenv(const char *k, const char *v, int) { return _putenv_s(k, v); }
-static int unsetenv(const char *k) { return _putenv_s(k, ""); }
-#endif
 
 namespace fs = std::filesystem;
 
