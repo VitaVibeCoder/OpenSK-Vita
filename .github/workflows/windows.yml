@@ -35,6 +35,13 @@ jobs:
         run: sh scripts/check_no_gl.sh .
       - name: Build (converters, osk-view, tests)
         run: cmake --preset host && cmake --build --preset host
+      - name: Save converters
+        uses: actions/upload-artifact@v4
+        with:
+          name: opensk-windows-bin
+          path: |
+            build/host/tools/oskc/osk-*.exe
+            build/host/tools/osk-view.exe
       - name: Host tests
         # some tests write to /tmp, which a Windows program reads as \tmp on the current drive
         run: |
